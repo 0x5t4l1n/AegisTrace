@@ -40,7 +40,7 @@ Thank you to everyone who has contributed to this project! 🎉
 
 ## Project Maintainer
 
-**Stalin-143** ([@Stalin-143](https://github.com/Stalin-143))
+**0x5t4l1n** ([@0x5t4l1n](https://github.com/0x5t4l1n))
 - Project creator and maintainer
 - Core KernVigil functionality
 - Web server implementation

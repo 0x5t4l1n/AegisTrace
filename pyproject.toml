@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
-authors = [{name = "Stalin-143"}]
+authors = [{name = "0x5t4l1n"}]
 dependencies = ["psutil>=6,<9"]
 
 [project.urls]
