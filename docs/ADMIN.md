@@ -1,4 +1,4 @@
-# AegisTrace Admin
+# KernVigil Admin
 
 ## Native installation
 
@@ -10,7 +10,7 @@ npm run build
 npm run admin
 ```
 
-Open http://127.0.0.1:8080. The state directory defaults to `~/.config/aegistrace-admin`. On first run, open its owner-only `unlock` file locally and enter that code in the wizard. The Admin session expires after eight hours. Restarting Admin clears active browser sessions. The unlock code remains valid until the local owner replaces it while Admin is stopped.
+Open http://127.0.0.1:8080. The state directory defaults to `~/.config/kernvigil-admin`. On first run, open its owner-only `unlock` file locally and enter that code in the wizard. The Admin session expires after eight hours. Restarting Admin clears active browser sessions. The unlock code remains valid until the local owner replaces it while Admin is stopped.
 
 Choose a Worker HTTPS origin, enter an organization-issued Cloudflare Access Service Token, then select **Test and save connection**. The wizard checks the contract version, authorization and D1 readiness before saving. Continue with retention, collection categories, process names, and an endpoint name. Use the resulting one-time enrollment code on the endpoint.
 
@@ -24,4 +24,4 @@ From this checkout, run `docker compose up --build -d`. The local named volume p
 docker compose exec -T admin /usr/local/bin/node -p "require('node:fs').readFileSync('/state/unlock','utf8')"
 ```
 
-The Compose port mapping binds only to IPv4 loopback. The container runs as a non-root user on an unprivileged port. Keep the named volume private. After an authorized GHCR release publishes, the same image can be pulled from `ghcr.io/0x5t4l1n/aegistrace:latest` or by its version tag. Running the Admin is optional after endpoint enrollment.
+The Compose port mapping binds only to IPv4 loopback. The container runs as a non-root user on an unprivileged port. Keep the named volume private. After an authorized GHCR release publishes, the same image can be pulled from `ghcr.io/0x5t4l1n/kernvigil:latest` or by its version tag. Running the Admin is optional after endpoint enrollment.

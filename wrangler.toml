@@ -1,4 +1,4 @@
-name = "aegistrace-dev"
+name = "kernvigil-dev"
 main = "worker/index.ts"
 compatibility_date = "2025-11-01"
 workers_dev = false
@@ -9,7 +9,7 @@ APP_ENV = "development"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "aegistrace-dev"
+database_name = "kernvigil-dev"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
@@ -17,7 +17,7 @@ migrations_dir = "migrations"
 crons = ["*/15 * * * *"]
 
 [env.production]
-name = "aegistrace"
+name = "kernvigil"
 workers_dev = false
 preview_urls = false
 
@@ -26,7 +26,7 @@ APP_ENV = "production"
 
 [[env.production.d1_databases]]
 binding = "DB"
-database_name = "aegistrace"
+database_name = "kernvigil"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
@@ -34,7 +34,7 @@ migrations_dir = "migrations"
 crons = ["*/15 * * * *"]
 
 [env.test]
-name = "aegistrace-test"
+name = "kernvigil-test"
 workers_dev = false
 preview_urls = false
 
@@ -43,7 +43,7 @@ APP_ENV = "production"
 
 [[env.test.d1_databases]]
 binding = "DB"
-database_name = "aegistrace-test"
+database_name = "kernvigil-test"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 

@@ -16,7 +16,7 @@ from urllib.error import HTTPError
 
 import psutil
 
-from aegistrace import agent
+from kernvigil import agent
 
 ORIGIN = "http://127.0.0.1:8787"
 
@@ -88,7 +88,7 @@ def main():
         child = """
 from pathlib import Path
 from sys import argv
-from aegistrace import agent
+from kernvigil import agent
 agent.collectors.system = lambda: dict(kernel="synthetic", cpuModel="synthetic", cpu=20, memory=30, swap=0,
     temperature=None, disks=[], readBytes=0, writeBytes=0, sentBytes=0, receivedBytes=0, uptime=60,
     battery=None, firewall="unavailable", services=[])

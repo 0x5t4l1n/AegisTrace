@@ -7,6 +7,7 @@ import {observe, rules} from '../rules/index.ts'
 type Env = {DB:D1Database,APP_ENV:string,ACCESS_TEAM?:string,ACCESS_AUD?:string,ADMIN_EMAILS?:string,ADMIN_CLIENT_IDS?:string}
 const app = new Hono<{Bindings:Env,Variables:{actor:string,device:string}}>()
 const now = () => Math.floor(Date.now()/1000)
+const clientIp = (req: Request) => (req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ?? '127.0.0.1').slice(0, 64)
 const digest = async (input:string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input))), byte=>byte.toString(16).padStart(2,'0')).join('')
 const key = () => crypto.randomUUID()+crypto.randomUUID()
 const subject = z.string().trim().min(1).max(100)
@@ -66,9 +67,10 @@ app.post('/api/v1/enroll',async c=>{
   const token=key()
   const tokenHash=await digest(token)
   const ts=now()
+  const ip=clientIp(c.req.raw)
   const write=await db.batch([
     db.prepare('UPDATE enrollment_codes SET used_by=? WHERE digest=? AND used_by IS NULL AND expires>=?').bind(id,code,ts),
-    db.prepare('INSERT INTO endpoints(id,name,os,agent_version,last_seen,policy_id) SELECT ?,COALESCE(device_name,?),?,?,?,policy_id FROM enrollment_codes WHERE digest=? AND used_by=?').bind(id,data.name,data.os,data.agentVersion,ts,code,id),
+    db.prepare('INSERT INTO endpoints(id,name,os,agent_version,last_seen,policy_id,public_ip) SELECT ?,COALESCE(device_name,?),?,?,?,policy_id,? FROM enrollment_codes WHERE digest=? AND used_by=?').bind(id,data.name,data.os,data.agentVersion,ts,ip,code,id),
     db.prepare('INSERT INTO device_credentials SELECT ?,id FROM endpoints WHERE id=?').bind(tokenHash,id),
     db.prepare("INSERT INTO audit_logs SELECT ?,id,'enroll',id,? FROM endpoints WHERE id=?").bind(crypto.randomUUID(),ts,id)
   ])
@@ -96,7 +98,7 @@ app.get('/api/v1/device/policy',async c=>c.json(await getPolicy(c.env.DB,c.get('
 app.post('/api/v1/device/heartbeat',async c=>{
   const body=await parse(c.req.raw,ver)
   const device=c.get('device')
-  await c.env.DB.prepare('UPDATE endpoints SET last_seen=?,agent_version=? WHERE id=? AND revoked=0').bind(now(),body.agentVersion,device).run()
+  await c.env.DB.prepare('UPDATE endpoints SET last_seen=?,agent_version=?,public_ip=? WHERE id=? AND revoked=0').bind(now(),body.agentVersion,clientIp(c.req.raw),device).run()
   return c.json({policy:await getPolicy(c.env.DB,device)})
 })
 app.post('/api/v1/device/telemetry',async c=>{
@@ -104,8 +106,10 @@ app.post('/api/v1/device/telemetry',async c=>{
   const device=c.get('device')
   const db=c.env.DB
   const allowed=await getPolicy(db,device)
+  const excluded=new Set(allowed.excludedApplications??[])
   const accepted=payload.events.filter(e=>allowed.enabled.includes(e.category) &&
-    (e.category!=='processes'||e.data.every(p=>allowed.applications.includes(p.name))) &&
+    (e.category!=='processes'||((allowed.applications.includes('*')||e.data.every(p=>allowed.applications.includes(p.name)))&&e.data.every(p=>!excluded.has(p.name)))) &&
+    (e.category!=='application_audit'||e.data.every(a=>!excluded.has(a.application))) &&
     (e.category!=='security'||allowed.enabled.includes(topicFor(e.data.signal))))
   const ts=now()
   if(accepted.some(e=>Date.parse(e.at)>Date.now()+300000)) throw new HTTPError('Observation time is in the future')
@@ -116,7 +120,7 @@ app.post('/api/v1/device/telemetry',async c=>{
     const [severity,explanation,remediation]=rules[match.id]
     return [insert,db.prepare('INSERT OR IGNORE INTO alerts(id,device_id,event_id,rule_id,severity,explanation,remediation,evidence,created) SELECT ?,?,?,?,?,?,?,?,? FROM detection_rules JOIN telemetry ON telemetry.id=? AND telemetry.device_id=? AND telemetry.received=? WHERE detection_rules.id=? AND enabled=1 AND ?>=COALESCE(threshold,?)').bind(crypto.randomUUID(),device,e.id,match.id,severity,explanation,remediation,JSON.stringify(match.evidence),ts,e.id,device,ts,match.id,match.value,match.defaultThreshold)]
   })
-  if(statements.length) await db.batch(statements)
+  if(statements.length) await db.batch([db.prepare('UPDATE endpoints SET last_seen=?,public_ip=? WHERE id=? AND revoked=0').bind(ts,clientIp(c.req.raw),device),...statements])
   return c.json({accepted:accepted.length,filtered:payload.events.length-accepted.length})
 })
 
@@ -154,13 +158,15 @@ const admin=new Hono<{Bindings:Env,Variables:{actor:string,device:string}}>()
 const audit=(db:D1Database,actor:string,action:string,target:string)=>db.prepare('INSERT INTO audit_logs VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),actor,action,target,now())
 const listings={
   endpoints:'SELECT e.*,g.name AS device_group,p.name AS policy_name,(e.revoked=0 AND e.last_seen >= unixepoch()-3*json_extract(p.body,\'$.heartbeat\')) AS online FROM endpoints e JOIN collection_policies p ON e.policy_id=p.id LEFT JOIN device_groups g ON e.group_id=g.id ORDER BY e.last_seen DESC LIMIT 200',
-  events:"SELECT t.*,e.name AS endpoint FROM security_events t JOIN endpoints e ON e.id=t.device_id ORDER BY t.observed DESC LIMIT 200",
+  events:"SELECT t.*,e.name AS endpoint FROM telemetry t JOIN endpoints e ON e.id=t.device_id ORDER BY t.observed DESC LIMIT 200",
   alerts:'SELECT a.*, e.name AS endpoint FROM alerts a JOIN endpoints e ON e.id=a.device_id ORDER BY created DESC LIMIT 200',
   policies:'SELECT * FROM collection_policies ORDER BY name LIMIT 200',
   groups:'SELECT * FROM device_groups ORDER BY name LIMIT 200',
   audit:'SELECT * FROM audit_logs ORDER BY created DESC LIMIT 200',
   rules:'SELECT * FROM detection_rules ORDER BY id',
-  settings:'SELECT telemetry_days,audit_days FROM retention_settings',
+  settings:'SELECT telemetry_days,audit_days,keyboard_days,audit_events_days FROM retention_settings',
+  keyboard:"SELECT t.*,e.name AS endpoint FROM keyboard_activity t JOIN endpoints e ON e.id=t.device_id ORDER BY t.observed DESC LIMIT 200",
+  app_audit:"SELECT t.*,e.name AS endpoint FROM application_audit_events t JOIN endpoints e ON e.id=t.device_id ORDER BY t.observed DESC LIMIT 200",
   reports:'SELECT category,COUNT(*) AS observations,COUNT(DISTINCT device_id) AS endpoints FROM telemetry GROUP BY category',
 }
 for(const [name,sql] of Object.entries(listings)) if(name!=='events') admin.get('/'+name,async c=>c.json((await c.env.DB.prepare(sql).all()).results))
@@ -168,10 +174,10 @@ admin.get('/events',async c=>{
   const query=(c.req.query('q')??'').trim().slice(0,100)
   if(!query)return c.json((await c.env.DB.prepare(listings.events).all()).results)
   const result=await c.env.DB.prepare(`
-    SELECT t.*,e.name AS endpoint FROM security_events t JOIN endpoints e ON e.id=t.device_id
-    WHERE instr(lower(e.name),lower(?)) OR instr(lower(t.body),lower(?)) OR instr(lower(t.status),lower(?))
+    SELECT t.*,e.name AS endpoint FROM telemetry t JOIN endpoints e ON e.id=t.device_id
+    WHERE instr(lower(e.name),lower(?)) OR instr(lower(t.category),lower(?)) OR instr(lower(t.body),lower(?)) OR instr(lower(t.status),lower(?))
     ORDER BY t.observed DESC LIMIT 200
-  `).bind(query,query,query).all()
+  `).bind(query,query,query,query).all()
   return c.json(result.results)
 })
 admin.get('/configuration',c=>c.json({environment:c.env.APP_ENV,accessConfigured:Boolean(c.env.ACCESS_TEAM&&c.env.ACCESS_AUD&&(c.env.ADMIN_EMAILS||c.env.ADMIN_CLIENT_IDS)),schemaVersion:version}))
@@ -201,8 +207,8 @@ admin.get('/endpoints/:id',async c=>{
   const id=c.req.param('id')
   const device=await c.env.DB.prepare('SELECT e.*, p.name AS policy_name,p.body AS policy_body FROM endpoints e JOIN collection_policies p ON p.id=e.policy_id WHERE e.id=?').bind(id).first()
   if(!device) return c.json({error:'Endpoint missing'},404)
-  const data=await c.env.DB.batch(['system','processes','packages','security'].map(category=>c.env.DB.prepare('SELECT * FROM telemetry WHERE device_id=? AND category=? ORDER BY observed DESC LIMIT ?').bind(id,category,category==='packages'?100:category==='processes'?1:120)))
-  return c.json({device,system:data[0].results.reverse(),processes:data[1].results,packages:data[2].results,security:data[3].results})
+  const data=await c.env.DB.batch(['system','processes','packages','security','keyboard_activity','application_audit'].map(category=>c.env.DB.prepare('SELECT * FROM telemetry WHERE device_id=? AND category=? ORDER BY observed DESC LIMIT ?').bind(id,category,category==='packages'?100:category==='processes'?1:120)))
+  return c.json({device,system:data[0].results.reverse(),processes:data[1].results,packages:data[2].results,security:data[3].results,keyboard:data[4].results.reverse(),appAudit:data[5].results.reverse()})
 })
 admin.post('/enrollment',async c=>{
   const {policyId,name}=await parse(c.req.raw,z.strictObject({policyId:subject,name:subject.optional()}))
@@ -268,9 +274,9 @@ admin.patch('/rules/:id',async c=>{
 })
 admin.patch('/settings',async c=>{
   const days=z.number().int().min(1).max(365)
-  const {telemetryDays,auditDays}=await parse(c.req.raw,z.strictObject({telemetryDays:days,auditDays:days}))
+  const {telemetryDays,auditDays,keyboardDays,auditEventsDays}=await parse(c.req.raw,z.strictObject({telemetryDays:days,auditDays:days,keyboardDays:days.optional(),auditEventsDays:days.optional()}))
   const db=c.env.DB
-  await db.batch([db.prepare('UPDATE retention_settings SET telemetry_days=?,audit_days=? WHERE id=1').bind(telemetryDays,auditDays),audit(db,c.get('actor'),'update_retention','1')])
+  await db.batch([db.prepare('UPDATE retention_settings SET telemetry_days=?,audit_days=?,keyboard_days=COALESCE(?,keyboard_days),audit_events_days=COALESCE(?,audit_events_days) WHERE id=1').bind(telemetryDays,auditDays,keyboardDays??null,auditEventsDays??null),audit(db,c.get('actor'),'update_retention','1')])
   return c.json({ok:true})
 })
 app.route('/api/v1/admin',admin)
@@ -290,7 +296,9 @@ export default {
       WHERE e.revoked=0 AND e.last_seen<?-3*json_extract(p.body,'$.heartbeat')
     `).bind(severity,explanation,remediation,ts,ts).run()
     for(const [table,predicate] of [
-      ['telemetry','received<?-86400*(SELECT telemetry_days FROM retention_settings WHERE id=1)'],
+      ['telemetry',"category NOT IN ('keyboard_activity','application_audit') AND received<?-86400*(SELECT telemetry_days FROM retention_settings WHERE id=1)"],
+      ['telemetry',"category='keyboard_activity' AND received<?-86400*(SELECT keyboard_days FROM retention_settings WHERE id=1)"],
+      ['telemetry',"category='application_audit' AND received<?-86400*(SELECT audit_events_days FROM retention_settings WHERE id=1)"],
       ['alerts','created<?-86400*(SELECT telemetry_days FROM retention_settings WHERE id=1)'],
       ['audit_logs','created<?-86400*(SELECT audit_days FROM retention_settings WHERE id=1)'],
       ['enrollment_codes','expires<?'],

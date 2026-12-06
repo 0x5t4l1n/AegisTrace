@@ -1,3 +1,3 @@
 from importlib.metadata import version
 
-VERSION = version("aegistrace")
+VERSION = version("kernvigil")

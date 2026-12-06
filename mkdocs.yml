@@ -1,0 +1,80 @@
+site_name: KernVigil
+site_description: Vigilance at the Core — Open-source endpoint monitoring, enterprise security auditing, and system observability.
+repo_url: https://github.com/0x5t4l1n/KernVigil
+repo_name: 0x5t4l1n/KernVigil
+docs_dir: .
+exclude_docs: |
+  node_modules/
+  .venv/
+  dist/
+  .wrangler/
+  test-results/
+  dashboard/
+  admin/
+  worker/
+  agents/
+  collectors/
+  packaging/
+  migrations/
+  rules/
+  shared/
+  tests/
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.expand
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - tables
+  - admonition
+
+nav:
+  - Introduction: README.md
+  - Getting Started:
+      - Architecture: docs/ARCHITECTURE.md
+      - Release Notes (v1.0.0-rc.2): docs/RELEASE-1.0.0-rc.2.md
+  - Installation: docs/INSTALLATION.md
+  - Cloudflare Deployment: docs/DEPLOYMENT.md
+  - Administration:
+      - Admin Console: docs/ADMIN.md
+      - User Guide: docs/USER_GUIDE.md
+  - Linux Agent & Monitoring:
+      - Telemetry Reference: docs/TELEMETRY.md
+  - Privacy & Security:
+      - Privacy Policy: docs/PRIVACY.md
+      - Threat Model: docs/THREAT_MODEL.md
+      - Security Policy: SECURITY.md
+      - Acceptable Use: ACCEPTABLE_USE.md
+  - Developer Guide:
+      - Development Setup: docs/DEVELOPMENT.md
+      - API Reference: docs/API.md
+      - Plugin Development: docs/PLUGIN_DEVELOPMENT.md
+      - Contributing: CONTRIBUTING.md
+  - Support:
+      - Troubleshooting: docs/TROUBLESHOOTING.md
+      - FAQ: docs/FAQ.md
+      - Disclaimer: DISCLAIMER.md

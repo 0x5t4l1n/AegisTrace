@@ -5,13 +5,13 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-const directory=process.env.AEGIS_ADMIN_STATE || join(homedir(),'.config','aegistrace-admin')
+const directory=process.env.KERNVIGIL_ADMIN_STATE || join(homedir(),'.config','kernvigil-admin')
 const assets=fileURLToPath(new URL('../dashboard/dist/',import.meta.url))
-const port=Number(process.env.AEGIS_ADMIN_PORT??8080)
-if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid AEGIS_ADMIN_PORT')
+const port=Number(process.env.KERNVIGIL_ADMIN_PORT??8080)
+if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid KERNVIGIL_ADMIN_PORT')
 const local='http://127.0.0.1:'+port
 const allowedHosts=new Set(['127.0.0.1:'+port,'localhost:'+port])
-const development=process.env.AEGIS_ADMIN_DEV==='1'
+const development=process.env.KERNVIGIL_ADMIN_DEV==='1'
 const random=()=>randomBytes(32).toString('hex')
 const sessions=new Map()
 process.umask(0o077)
@@ -68,10 +68,10 @@ const server=createServer(async(req,res)=>{
   if(req.headers['sec-fetch-site']==='cross-site'||(req.headers.origin&&req.headers.origin!==expectedOrigin))return json(403,{error:'Invalid origin'})
   const method=req.method
   const write=method!=='GET'&&method!=='HEAD'
-  if(write&&(req.headers.origin!==expectedOrigin||req.headers['x-aegistrace-local']!=='1'))return json(403,{error:'Same-origin request required'})
+  if(write&&(req.headers.origin!==expectedOrigin||req.headers['x-kernvigil-local']!=='1'))return json(403,{error:'Same-origin request required'})
   const {pathname,search}=new URL(req.url,expectedOrigin)
   if(pathname==='/health'&&method==='GET')return json(200,{status:'ok'})
-  const match=req.headers.cookie?.match(/(?:^|; )aegis_session=([a-f0-9]{64})(?:;|$)/)
+  const match=req.headers.cookie?.match(/(?:^|; )kernvigil_session=([a-f0-9]{64})(?:;|$)/)
   const signedIn=(sessions.get(match?.[1])??0)>Date.now()
   if(pathname==='/local/session'&&method==='GET')return json(200,{signedIn,configured:signedIn&&!!current,url:signedIn?current?.url:undefined})
   try{
@@ -82,11 +82,11 @@ const server=createServer(async(req,res)=>{
       for(const [key,expiry] of sessions)if(expiry<=Date.now())sessions.delete(key)
       if(sessions.size>=32)sessions.delete(sessions.keys().next().value)
       sessions.set(token,Date.now()+8*3600000)
-      res.setHeader('Set-Cookie','aegis_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800')
+      res.setHeader('Set-Cookie','kernvigil_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800')
       return json(200,{signedIn:true,configured:!!current,url:current?.url})
     }
     if(pathname.startsWith('/local/')||pathname.startsWith('/api/')){
-      if(!signedIn)return json(401,{error:'Unlock AegisTrace Admin first'})
+      if(!signedIn)return json(401,{error:'Unlock KernVigil Admin first'})
       if(pathname==='/local/connection'&&method==='POST'){
         const data=await body(req)
         const url=origin(data.url)
@@ -126,6 +126,6 @@ const server=createServer(async(req,res)=>{
   }
 })
 server.requestTimeout=15000
-server.listen(port,process.env.AEGIS_ADMIN_CONTAINER==='1'?'0.0.0.0':'127.0.0.1',()=>{
-  console.log('AegisTrace Admin at '+local)
+server.listen(port,process.env.KERNVIGIL_ADMIN_CONTAINER==='1'?'0.0.0.0':'127.0.0.1',()=>{
+  console.log('KernVigil Admin at '+local)
 })

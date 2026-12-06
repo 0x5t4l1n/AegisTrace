@@ -46,7 +46,7 @@ def run_wrangler(*args: str, secret_value: str | None = None) -> subprocess.Comp
 
 
 def wizard() -> None:
-    print("AegisTrace Cloudflare Deployment Wizard")
+    print("KernVigil Cloudflare Deployment Wizard")
     print("No remote resources will be created or modified without your explicit approval.\n")
 
     auth = subprocess.run(["npx", "wrangler", "whoami"], capture_output=True, text=True, check=False)
@@ -62,7 +62,7 @@ def wizard() -> None:
 
     db_id = input("Existing D1 database UUID (leave blank to create a new D1 database): ").strip()
     if not db_id:
-        db_name = "aegistrace-test" if environment == "test" else "aegistrace"
+        db_name = "kernvigil-test" if environment == "test" else "kernvigil"
         if not confirm(f"Create remote D1 database '{db_name}'?"):
             raise SystemExit("D1 database UUID is required.")
         created = subprocess.run(
@@ -77,7 +77,7 @@ def wizard() -> None:
         db_id = match.group(1)
         print(f"Created D1 database {db_name} ({db_id}).")
 
-    domain = input("Custom Worker hostname (e.g. aegistrace-test.example.com): ").strip()
+    domain = input("Custom Worker hostname (e.g. kernvigil-test.example.com): ").strip()
     config_path = render(db_id, domain, environment)
     print(f"Rendered {config_path} (gitignored).")
 
@@ -94,7 +94,7 @@ def wizard() -> None:
             run_wrangler("secret", "put", key, "--env", environment, "--config", str(config_path), secret_value=value)
 
     if confirm(f"Apply remote D1 migrations to '{environment}'?"):
-        db_name = "aegistrace-test" if environment == "test" else "aegistrace"
+        db_name = "kernvigil-test" if environment == "test" else "kernvigil"
         run_wrangler("d1", "migrations", "apply", db_name, "--remote", "--env", environment, "--config", str(config_path))
 
     if confirm(f"Deploy Worker to '{environment}' ({domain})?"):
@@ -108,13 +108,13 @@ def wizard() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render or interactively deploy AegisTrace Cloudflare Worker.")
+    parser = argparse.ArgumentParser(description="Render or interactively deploy KernVigil Cloudflare Worker.")
     parser.add_argument("--wizard", action="store_true", help="Run the interactive Cloudflare deployment wizard.")
     args = parser.parse_args()
     if args.wizard:
         wizard()
         return
-    render(os.environ["AEGIS_D1_ID"], os.environ["AEGIS_DOMAIN"], os.environ.get("AEGIS_DEPLOY_ENV", "production"))
+    render(os.environ["KERNVIGIL_D1_ID"], os.environ["KERNVIGIL_DOMAIN"], os.environ.get("KERNVIGIL_DEPLOY_ENV", "production"))
 
 
 if __name__ == "__main__":

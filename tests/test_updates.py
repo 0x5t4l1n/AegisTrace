@@ -1,6 +1,6 @@
 import unittest
 
-from aegistrace.collectors.updates import package_updates
+from kernvigil.collectors.updates import package_updates
 
 
 class UpdateTests(unittest.TestCase):

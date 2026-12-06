@@ -1,2 +1,2 @@
 #!/bin/sh
-PYTHONPATH=/usr/lib/aegistrace exec /usr/bin/python3 -m aegistrace "$@"
+PYTHONPATH=/usr/lib/kernvigil exec /usr/bin/python3 -m kernvigil "$@"
