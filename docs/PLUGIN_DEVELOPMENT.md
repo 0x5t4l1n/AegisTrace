@@ -8,4 +8,4 @@ KernVigil defines versioned TypeScript interfaces in `shared/extensions.ts` and 
 - `AlertIntegrationV1`: Outbound alert delivery adapters.
 - `EndpointPlatformV1`: Platform-specific collector bundles.
 
-See [plugins/README.md](../plugins/README.md) and [shared/extensions.ts](../shared/extensions.ts) for guidelines on privacy-preserving extension design.
+See `plugins/README.md` and `shared/extensions.ts` in the repository for guidelines on privacy-preserving extension design.
