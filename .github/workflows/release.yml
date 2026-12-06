@@ -63,7 +63,13 @@ jobs:
         with:
           name: release-dist
           path: dist
-      - name: Publish to PyPI via Trusted Publishing (OIDC)
+      - name: Stage Python distributions
+        run: |
+          mkdir -p dist-pypi
+          cp dist/*.whl dist/*.tar.gz dist-pypi/
+      - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          packages-dir: dist
+          packages-dir: dist-pypi
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          skip-existing: true
