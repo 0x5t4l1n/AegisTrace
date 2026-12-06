@@ -18,11 +18,12 @@ jobs:
       - run: sh packaging/build-deb.sh
       - name: Build Fedora RPM
         run: |
-          docker run --rm -v "$PWD:/src:Z" -w /src fedora:41 bash -c '
-            dnf install -y rpm-build python3-devel python3-pip pyproject-rpm-macros systemd-rpm-macros &&
-            sh packaging/stage.sh &&
-            rpmbuild --define "_topdir /tmp/rpmbuild" --define "_sourcedir $PWD/build/rpm-sources" -ba packaging/kernvigil.spec &&
-            cp /tmp/rpmbuild/RPMS/noarch/*.rpm dist/
+          docker run --rm -v "$PWD:/src:Z" -w /src fedora:44 bash -c '
+            dnf install -y rpm-build python3-build python3-setuptools python3-pip systemd-rpm-macros tar gzip &&
+            mkdir -p /tmp/kernvigil-rpm/SOURCES &&
+            cp dist/*.tar.gz /tmp/kernvigil-rpm/SOURCES/ &&
+            rpmbuild --define "_topdir /tmp/kernvigil-rpm" -bb packaging/kernvigil.spec &&
+            cp /tmp/kernvigil-rpm/RPMS/noarch/*.rpm dist/
           '
       - name: Generate CycloneDX SBOM
         uses: aquasecurity/trivy-action@0.35.0
