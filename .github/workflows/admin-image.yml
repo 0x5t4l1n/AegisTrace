@@ -1,0 +1,65 @@
+name: Admin container
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a tagged release to GHCR
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t aegistrace-admin:ci .
+      - run: |
+          docker run -d --name aegis-admin -p 127.0.0.1:8080:8080 aegistrace-admin:ci
+          trap 'docker rm -f aegis-admin' EXIT
+          curl --fail --retry 15 --retry-all-errors http://127.0.0.1:8080/health
+      - uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: aegistrace-admin:ci
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: aegistrace-admin:ci
+          format: cyclonedx
+          output: admin-sbom.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-sbom
+          path: admin-sbom.cdx.json
+  publish:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: tags
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            echo "tags=ghcr.io/0x5t4l1n/aegistrace:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            printf 'tags=ghcr.io/0x5t4l1n/aegistrace:latest\nghcr.io/0x5t4l1n/aegistrace:%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/build-push-action@v6
+        with:
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.tags.outputs.tags }}

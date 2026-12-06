@@ -1,0 +1,21 @@
+pkgname=aegistrace
+pkgver=1.0.0rc1
+pkgrel=1
+pkgdesc='AegisTrace endpoint telemetry agent'
+arch=('any')
+url='https://github.com/0x5t4l1n/AegisTrace'
+license=('MIT')
+depends=('python' 'python-psutil' 'systemd')
+makedepends=('python-build' 'python-setuptools' 'python-pip')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  sh packaging/stage.sh "$pkgdir"
+}

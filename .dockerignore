@@ -1,0 +1,10 @@
+**
+!package.json
+!package-lock.json
+!dashboard/
+!dashboard/**
+dashboard/dist/
+!shared/
+!shared/**
+!admin/
+!admin/server.mjs

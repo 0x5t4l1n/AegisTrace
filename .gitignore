@@ -1,84 +1,27 @@
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# C extensions
-*.so
-
-# Distribution / packaging
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-.hypothesis/
-.pytest_cache/
-
-# Flask stuff:
-instance/
-.webassets-cache
-
-# Environments
+# Local credentials and configuration
 .env
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
+.env.*
+.dev.vars*
+config/agent.json
 
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
+# Runtime state
+.wrangler/
+*.sqlite*
+status.json
 
-# OS
-.DS_Store
-Thumbs.db
+# Python, Node and test output
+.venv/
+__pycache__/
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+build/
+dist/
+node_modules/
+playwright-report/
+test-results/
 
-# Log files
-*.log
-logs/*
-!logs/.gitkeep
-
-# ngrok
-ngrok
-ngrok.exe
-ngrok-*.zip
-ngrok-*.tgz
-
-# Configuration files with sensitive data
-config/config.json
-config/.env
+# Local deployment configuration
+wrangler.deploy.toml
+.admin-state/
+connection.json
