@@ -13,27 +13,51 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import VERSION, collectors
 
-CATEGORIES = {"system", "processes", "packages", "security"}
+CATEGORIES = {"system", "processes", "packages", "security", "keyboard_activity", "application_audit"}
 INTERVALS = {"heartbeat": 60, "system": 60, "processes": 300, "packages": 3600}
 LIMIT = 500
 BODY_LIMIT = 240_000
 
 
 def validate_policy(data):
-    if not isinstance(data, dict) or set(data) != {*INTERVALS, "enabled", "applications"}:
+    required = {*INTERVALS, "enabled", "applications"}
+    optional = {"keyboard", "applicationAudit", "excludedApplications", "schedule"}
+    if not isinstance(data, dict) or not (required <= set(data) <= (required | optional)):
         raise ValueError("Invalid collection policy")
-    for name, minimum in INTERVALS.items():
+    for name, minimum in {**INTERVALS, "keyboard": 60, "applicationAudit": 60}.items():
+        if name not in data:
+            continue
         if type(data[name]) is not int or not minimum <= data[name] <= 604800:
             raise ValueError("Invalid " + name + " interval")
-    for name, maximum in (("enabled", 4), ("applications", 100)):
+    for name, maximum in (("enabled", 6), ("applications", 100), ("excludedApplications", 100)):
+        if name not in data:
+            continue
         values = data[name]
         if not isinstance(values, list) or len(values) > maximum or any(
             not isinstance(value, str) or not value.strip() or len(value) > 160 for value in values
         ):
             raise ValueError("Invalid " + name)
+    if "schedule" in data:
+        sched = data["schedule"]
+        if (not isinstance(sched, dict) or not ({"startHour", "endHour"} <= set(sched) <= {"startHour", "endHour", "timezone"})
+                or type(sched["startHour"]) is not int or type(sched["endHour"]) is not int
+                or not 0 <= sched["startHour"] <= 23 or not 0 <= sched["endHour"] <= 23):
+            raise ValueError("Invalid monitoring schedule")
     if not set(data["enabled"]) <= CATEGORIES:
         raise ValueError("Unknown telemetry category")
     return data
+
+
+def within_schedule(schedule, hour=None):
+    if not schedule:
+        return True
+    current = datetime.now().hour if hour is None else hour
+    start, end = schedule["startHour"], schedule["endHour"]
+    if start == end:
+        return True
+    if start < end:
+        return start <= current < end
+    return current >= start or current < end
 
 
 def validate_url(value):
@@ -51,7 +75,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def request(origin, route, payload=None, token=None):
-    headers = {"Accept": "application/json", "User-Agent": f"AegisTrace-Agent/{VERSION}"}
+    headers = {"Accept": "application/json", "User-Agent": f"KernVigil-Agent/{VERSION}"}
     body = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
@@ -86,7 +110,7 @@ def enroll(directory, origin, code, name):
     distro = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
     response = request(origin, "enroll", dict(code=code, name=name or socket.gethostname(),
                                              os=collectors.label(distro), agentVersion=VERSION))
-    write_state(path, {**response, "origin": origin, "enabled": ["system"], "intervals": {}, "paths": []})
+    write_state(path, {**response, "origin": origin, "enabled": ["system"], "intervals": {}, "paths": [], "keyboardConsent": False, "auditConsent": False})
 
 
 class Buffer:
@@ -122,7 +146,9 @@ def run(directory):
     path = directory / "agent.json"
     queue = Buffer(directory / "telemetry.sqlite")
     tasks = {"system": collectors.system, "processes": collectors.processes,
-             "packages": collectors.packages, "security": collectors.security}
+             "packages": collectors.packages, "security": collectors.security,
+             "keyboard_activity": collectors.keyboard_activity,
+             "application_audit": collectors.application_audit}
     policy = None
     if not path.is_file():
         raise ValueError("Enrollment is required")
@@ -131,6 +157,7 @@ def run(directory):
     previous_token = None
     due = {}
     previous = {}
+    audit_offsets = {}
     clock_delta = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
     while True:
         config = json.loads(path.read_text())
@@ -148,10 +175,27 @@ def run(directory):
                     queue.append([envelope("security", {"signal": "policy_change", "count": 1})])
                 policy = candidate
                 heartbeat_at = now + max(policy["heartbeat"], config["intervals"].get("heartbeat", 0))
-                write_state(directory / "status.json", {"connected": True, "policy": policy, "version": VERSION,
-                                                       "heartbeat": datetime.now(UTC).isoformat()})
+                write_state(directory / "status.json", {
+                    "connected": True,
+                    "policy": policy,
+                    "keyboardConsent": bool(config.get("keyboardConsent", False)),
+                    "sessionType": collectors.session_type(),
+                    "withinSchedule": within_schedule(policy.get("schedule")),
+                    "version": VERSION,
+                    "heartbeat": datetime.now(UTC).isoformat(),
+                })
             if policy:
                 enabled = allowed.intersection(policy["enabled"])
+                if not within_schedule(policy.get("schedule")):
+                    enabled.clear()
+                    collectors.stop_keyboard_monitor()
+                if "keyboard_activity" in enabled and not config.get("keyboardConsent", False):
+                    enabled.discard("keyboard_activity")
+                    collectors.stop_keyboard_monitor()
+                elif "keyboard_activity" not in enabled:
+                    collectors.stop_keyboard_monitor()
+                if "application_audit" in enabled and not config.get("auditConsent", False):
+                    enabled.discard("application_audit")
                 with queue.db:
                     queue.db.execute(
                         "DELETE FROM queue WHERE category NOT IN (SELECT value FROM json_each(?))",
@@ -160,11 +204,22 @@ def run(directory):
                 for category in enabled:
                     if now < due.get(category, 0):
                         continue
-                    minimum = 300 if category == "security" else policy[category]
+                    minimum = (
+                        300 if category == "security"
+                        else policy.get("keyboard", 60) if category == "keyboard_activity"
+                        else policy.get("applicationAudit", 60) if category == "application_audit"
+                        else policy[category]
+                    )
                     due[category] = now + max(minimum, config["intervals"].get(category, 0))
                     try:
-                        args = {"processes": (policy["applications"],), "security": (previous, config["paths"])}
+                        args = {
+                            "processes": (policy["applications"], policy.get("excludedApplications", ())),
+                            "security": (previous, config["paths"]),
+                            "application_audit": (audit_offsets, policy.get("excludedApplications", ())),
+                        }
                         data = tasks[category](*args.get(category, ()))
+                        if category == "application_audit" and not data:
+                            continue
                         items = data if category in ("security", "packages") else [data]
                         observed = datetime.now(UTC).isoformat().replace("+00:00", "Z")
                         queue.append([envelope(category, item, observed) for item in items])

@@ -1,1 +1,1 @@
-# Test package for AegisTrace-educational
+# Test package for KernVigil-educational

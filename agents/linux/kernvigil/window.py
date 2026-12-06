@@ -11,7 +11,7 @@ from . import VERSION, agent, collectors
 
 def launch(directory):
     root = tk.Tk()
-    root.title(f"AegisTrace {VERSION}")
+    root.title(f"KernVigil {VERSION}")
     root.minsize(480, 430)
     panel = ttk.Frame(root, padding=16)
     panel.pack(fill="both", expand=True)
@@ -76,7 +76,7 @@ def launch(directory):
 
     def connection():
         unit = subprocess.run(
-            ["systemctl", "is-active", "aegistrace.service"],
+            ["systemctl", "is-active", "kernvigil.service"],
             capture_output=True, text=True, timeout=8, check=False,
         ).stdout.strip()
         path = directory / "status.json"
@@ -84,19 +84,34 @@ def launch(directory):
         return f"Systemd service: {unit or 'unavailable'}\n{stored}"
 
     def stop():
-        subprocess.run(["systemctl", "stop", "aegistrace.service"], check=True, timeout=30)
+        subprocess.run(["systemctl", "stop", "kernvigil.service"], check=True, timeout=30)
         return connection()
 
     def diagnose():
         result = subprocess.run(
-            ["journalctl", "-u", "aegistrace.service", "-n", "20", "--no-pager"],
+            ["journalctl", "-u", "kernvigil.service", "-n", "20", "--no-pager"],
             capture_output=True, text=True, timeout=8, check=True,
         )
         return result.stdout
 
+    def inspect_telemetry():
+        state_file = directory / "agent.json"
+        status_file = directory / "status.json"
+        state = json.loads(state_file.read_text()) if state_file.exists() else {}
+        status = json.loads(status_file.read_text()) if status_file.exists() else {}
+        return json.dumps({
+            "sessionType": collectors.session_type(),
+            "keyboardConsent": bool(state.get("keyboardConsent", False)),
+            "localEnabled": state.get("enabled", []),
+            "policy": status.get("policy"),
+            "withinSchedule": status.get("withinSchedule"),
+            "sampleSystem": collectors.system(),
+        }, indent=2)
+
     for caption, action in [
         ("Enroll", enrollment),
         ("Status", lambda: submit(connection)),
+        ("My Telemetry", lambda: submit(inspect_telemetry)),
         ("Preview", lambda: submit(lambda: json.dumps(collectors.system(), indent=2))),
         ("Diagnostics", lambda: submit(diagnose)),
         ("Stop service", lambda: submit(stop)),

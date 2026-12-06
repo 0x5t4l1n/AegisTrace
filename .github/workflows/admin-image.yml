@@ -14,19 +14,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t aegistrace-admin:ci .
+      - run: docker build -t kernvigil-admin:ci .
       - run: |
-          docker run -d --name aegis-admin -p 127.0.0.1:8080:8080 aegistrace-admin:ci
-          trap 'docker rm -f aegis-admin' EXIT
+          docker run -d --name kernvigil-admin -p 127.0.0.1:8080:8080 kernvigil-admin:ci
+          trap 'docker rm -f kernvigil-admin' EXIT
           curl --fail --retry 15 --retry-all-errors http://127.0.0.1:8080/health
       - uses: aquasecurity/trivy-action@0.35.0
         with:
-          image-ref: aegistrace-admin:ci
+          image-ref: kernvigil-admin:ci
           severity: HIGH,CRITICAL
           exit-code: '1'
       - uses: aquasecurity/trivy-action@0.35.0
         with:
-          image-ref: aegistrace-admin:ci
+          image-ref: kernvigil-admin:ci
           format: cyclonedx
           output: admin-sbom.cdx.json
       - uses: actions/upload-artifact@v4
@@ -53,9 +53,9 @@ jobs:
       - id: tags
         run: |
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            echo "tags=ghcr.io/0x5t4l1n/aegistrace:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "tags=ghcr.io/0x5t4l1n/kernvigil:${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           else
-            printf 'tags=ghcr.io/0x5t4l1n/aegistrace:latest\nghcr.io/0x5t4l1n/aegistrace:%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            printf 'tags=ghcr.io/0x5t4l1n/kernvigil:latest\nghcr.io/0x5t4l1n/kernvigil:%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           fi
       - uses: docker/build-push-action@v6
         with:

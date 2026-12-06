@@ -1,7 +1,7 @@
 services:
   admin:
     build: .
-    image: ghcr.io/0x5t4l1n/aegistrace:latest
+    image: ghcr.io/0x5t4l1n/kernvigil:latest
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

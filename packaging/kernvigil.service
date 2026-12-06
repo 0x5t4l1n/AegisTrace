@@ -1,15 +1,15 @@
 [Unit]
-Description=AegisTrace endpoint telemetry
+Description=KernVigil endpoint telemetry
 After=network-online.target
 
 [Service]
 Type=simple
-User=aegistrace
-Group=aegistrace
-StateDirectory=aegistrace
+User=kernvigil
+Group=kernvigil
+StateDirectory=kernvigil
 StateDirectoryMode=0700
 UMask=0077
-ExecStart=/usr/bin/aegistrace run
+ExecStart=/usr/bin/kernvigil run
 Restart=on-failure
 RestartSec=15
 NoNewPrivileges=yes

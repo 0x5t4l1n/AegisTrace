@@ -1,9 +1,9 @@
-pkgname=aegistrace
-pkgver=1.0.0rc1
+pkgname=kernvigil
+pkgver=1.0.0rc2
 pkgrel=1
-pkgdesc='AegisTrace endpoint telemetry agent'
+pkgdesc='KernVigil endpoint telemetry agent'
 arch=('any')
-url='https://github.com/0x5t4l1n/AegisTrace'
+url='https://github.com/0x5t4l1n/KernVigil'
 license=('MIT')
 depends=('python' 'python-psutil' 'systemd')
 makedepends=('python-build' 'python-setuptools' 'python-pip')

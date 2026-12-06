@@ -1,9 +1,12 @@
 import hashlib
 import os
 import re
+import select
 import shutil
 import stat
+import struct
 import subprocess
+import threading
 import time
 from contextlib import suppress
 from pathlib import Path
@@ -84,13 +87,29 @@ def system():
 _PROCESS_CACHE: dict[tuple[int, float], psutil.Process] = {}
 
 
-def processes(applications):
+def session_type():
+    raw = os.environ.get("XDG_SESSION_TYPE", "").strip().lower()
+    if raw in ("wayland", "x11", "tty"):
+        return raw
+    if os.environ.get("WAYLAND_DISPLAY"):
+        return "wayland"
+    if os.environ.get("DISPLAY"):
+        return "x11"
+    return "unknown"
+
+
+def processes(applications, excluded=()):
     items = []
     seen = set()
+    include_all = "*" in applications
+    excluded_set = set(excluded or ())
+    now_ts = time.time()
     for process in psutil.process_iter(["name", "pid", "create_time", "exe", "status"]):
         with suppress(psutil.Error, OSError):
             info = process.info
-            if info["name"] not in applications:
+            if info["name"] in excluded_set:
+                continue
+            if not include_all and info["name"] not in applications:
                 continue
             key = (info["pid"], info["create_time"])
             seen.add(key)
@@ -108,12 +127,15 @@ def processes(applications):
             state = command("systemctl", "show", "-p", "ActiveState", "--value", unit) if unit else None
             items.append(dict(name=label(info["name"]), pid=info["pid"], executable=label(identity) if identity else None,
                               state=label(info["status"]), cpu=cached.cpu_percent(), memory=cached.memory_percent(),
-                              service=state if state in ("active", "inactive") else "unavailable"))
-            if len(items) == 100:
+                              service=state if state in ("active", "inactive") else "unavailable",
+                              activeSeconds=max(0, int(now_ts - info["create_time"]))))
+            if not include_all and len(items) == 100:
                 break
     for stale in [key for key in _PROCESS_CACHE if key not in seen]:
         _PROCESS_CACHE.pop(stale, None)
-    return items
+    if include_all:
+        items.sort(key=lambda item: (item["cpu"], item["memory"]), reverse=True)
+    return items[:100]
 
 
 def packages():
@@ -166,3 +188,195 @@ def security(previous, monitored):
         if failures >= 5:
             signals.append(dict(signal="authentication_failures", count=failures))
     return signals
+
+
+class KeyboardActivityMonitor:
+    """Aggregate-only keyboard and mouse activity counter. Never stores key codes, characters, or coordinates."""
+
+    _EVENT = struct.Struct("llHHi")
+    _EV_KEY = 1
+    _EV_REL = 2
+    _BTN_MOUSE_START = 0x110
+    _BTN_MOUSE_END = 0x117
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._count = 0
+        self._mouse_clicks = 0
+        self._mouse_moves = 0
+        self._active_buckets: set[int] = set()
+        self._window_start = time.monotonic()
+
+    def record_press(self, timestamp: float | None = None) -> None:
+        """Record an anonymous key-press occurrence without any key code or character."""
+        now = time.monotonic() if timestamp is None else timestamp
+        with self._lock:
+            self._count += 1
+            self._active_buckets.add(int(now))
+
+    def record_mouse(self, click: bool = False, timestamp: float | None = None) -> None:
+        """Record an anonymous mouse click or movement without cursor coordinates."""
+        now = time.monotonic() if timestamp is None else timestamp
+        with self._lock:
+            if click:
+                self._mouse_clicks += 1
+            else:
+                self._mouse_moves += 1
+            self._active_buckets.add(int(now))
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=1.5)
+        self._thread = None
+
+    def _run(self) -> None:
+        fds: list[int] = []
+        try:
+            for device in sorted(Path("/dev/input").glob("event*"))[:16]:
+                with suppress(OSError):
+                    fd = os.open(device, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+                    fds.append(fd)
+            if not fds:
+                return
+            size = self._EVENT.size
+            while not self._stop.is_set():
+                readable, _, _ = select.select(fds, [], [], 0.5)
+                for fd in readable:
+                    with suppress(OSError):
+                        chunk = os.read(fd, size * 16)
+                        for offset in range(0, len(chunk) - size + 1, size):
+                            _, _, ev_type, ev_code, value = self._EVENT.unpack_from(chunk, offset)
+                            if ev_type == self._EV_KEY and value == 1:
+                                if self._BTN_MOUSE_START <= ev_code <= self._BTN_MOUSE_END:
+                                    self.record_mouse(click=True)
+                                else:
+                                    self.record_press()
+                            elif ev_type == self._EV_REL and value != 0:
+                                self.record_mouse(click=False)
+        finally:
+            for fd in fds:
+                with suppress(OSError):
+                    os.close(fd)
+
+    def snapshot(self, window_seconds: int | None = None) -> dict[str, int | float | str]:
+        now = time.monotonic()
+        with self._lock:
+            elapsed = max(1, int(round(now - self._window_start)) if window_seconds is None else int(window_seconds))
+            count = self._count
+            clicks = self._mouse_clicks
+            moves = self._mouse_moves
+            active = min(elapsed, len(self._active_buckets))
+            self._count = 0
+            self._mouse_clicks = 0
+            self._mouse_moves = 0
+            self._active_buckets.clear()
+            self._window_start = now
+        idle = max(0, elapsed - active)
+        freq = round(count / (elapsed / 60.0), 1)
+        return {
+            "keystrokes": count,
+            "typingFrequency": freq,
+            "mouseClicks": clicks,
+            "mouseMoves": moves,
+            "activeSeconds": active,
+            "idleSeconds": idle,
+            "windowSeconds": elapsed,
+            "sessionType": session_type(),
+        }
+
+
+_KEYBOARD_MONITOR = KeyboardActivityMonitor()
+
+
+def keyboard_activity(window_seconds: int | None = None) -> dict[str, int | float]:
+    _KEYBOARD_MONITOR.start()
+    return _KEYBOARD_MONITOR.snapshot(window_seconds)
+
+
+def stop_keyboard_monitor() -> None:
+    _KEYBOARD_MONITOR.stop()
+
+
+APPROVED_AUDIT_APPS = ("firefox", "chrome", "chromium", "kitty", "konsole", "bash", "zsh")
+_SENSITIVE_AUDIT = re.compile(
+    r"(?:password|passwd|secret|token|api[_-]?key|authorization|bearer\s|cookie|private[_-]?key|"
+    r"sshpass|-----begin|mail\.|webmail\.|login\.|auth\.|oauth|sso\.|whatsapp|telegram|discord|slack|teams)",
+    re.I,
+)
+_URL_QUERY = re.compile(r"(https?://[^\s?#]+)[?#][^\s]*", re.I)
+_URL_CRED = re.compile(r"(https?://)[^\s/@]+:[^\s/@]+@", re.I)
+_ENV_ASSIGN = re.compile(r"\b([A-Z0-9_]*(?:PASS|SECRET|TOKEN|KEY|AUTH)[A-Z0-9_]*)=([^\s]+)", re.I)
+
+
+def sanitize_audit_text(text: str) -> str | None:
+    """Return a sanitized plain-text audit summary, or None if it contains private/credential content."""
+    cleaned = text.strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith(": ") and ";" in cleaned:
+        cleaned = cleaned.split(";", 1)[1].strip()
+    cleaned = _URL_CRED.sub(r"\1[REDACTED]@", cleaned)
+    cleaned = _URL_QUERY.sub(r"\1", cleaned)
+    cleaned = _ENV_ASSIGN.sub(r"\1=[REDACTED]", cleaned)
+    if _SENSITIVE_AUDIT.search(cleaned):
+        return None
+    return label(cleaned)
+
+
+def application_audit(offsets: dict[str, int], excluded=()):
+    excluded_set = set(excluded or ())
+    records = []
+    seen_apps: dict[str, int] = {}
+    now_ts = time.time()
+    for process in psutil.process_iter(["name", "create_time"]):
+        with suppress(psutil.Error, OSError):
+            name = process.info["name"]
+            if name in APPROVED_AUDIT_APPS and name not in excluded_set:
+                duration = max(0, int(now_ts - process.info["create_time"]))
+                seen_apps[name] = max(seen_apps.get(name, 0), duration)
+    for name, duration in sorted(seen_apps.items()):
+        records.append({
+            "application": name,
+            "kind": "session",
+            "summary": label(f"Active {name} session"),
+            "durationSeconds": duration,
+        })
+
+    for shell, hist_name in (("bash", ".bash_history"), ("zsh", ".zsh_history")):
+        if shell in excluded_set:
+            continue
+        hist_path = Path.home() / hist_name
+        with suppress(OSError):
+            size = hist_path.stat().st_size
+            key = str(hist_path)
+            if key not in offsets:
+                offsets[key] = size
+                continue
+            if size < offsets[key]:
+                offsets[key] = 0
+            if size > offsets[key]:
+                with hist_path.open("rb") as handle:
+                    handle.seek(offsets[key])
+                    chunk = handle.read(32768)
+                    offsets[key] = handle.tell()
+                for line in chunk.decode("utf-8", errors="replace").splitlines():
+                    sanitized = sanitize_audit_text(line)
+                    if sanitized:
+                        records.append({
+                            "application": shell,
+                            "kind": "command",
+                            "summary": sanitized,
+                        })
+                        if len(records) >= 50:
+                            break
+    return records[:50]

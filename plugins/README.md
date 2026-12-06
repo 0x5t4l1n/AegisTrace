@@ -1,4 +1,4 @@
-# Developing AegisTrace extensions
+# Developing KernVigil extensions
 
 Version 1 contracts are in [shared/extensions.ts](../shared/extensions.ts), [shared/contracts.ts](../shared/contracts.ts), and [collectors/interface.py](../collectors/interface.py). Extensions are registered in source and deployed by the organization.
 

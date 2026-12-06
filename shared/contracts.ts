@@ -7,8 +7,16 @@ const percent = z.number().min(0).max(100)
 const interval = (min: number) => z.number().int().min(min).max(604800)
 export const policy = z.strictObject({
   heartbeat: interval(60), system: interval(60), processes: interval(300), packages: interval(3600),
-  enabled: z.array(z.enum(['system','processes','packages','security'])).max(4),
+  keyboard: interval(60).optional(),
+  applicationAudit: interval(60).optional(),
+  enabled: z.array(z.enum(['system','processes','packages','security','keyboard_activity','application_audit'])).max(6),
   applications: z.array(label).max(100),
+  excludedApplications: z.array(label).max(100).optional(),
+  schedule: z.strictObject({
+    startHour: z.number().int().min(0).max(23),
+    endHour: z.number().int().min(0).max(23),
+    timezone: label.optional(),
+  }).optional(),
 })
 export const defaultPolicy = {heartbeat:60,system:60,processes:300,packages:86400,enabled:['system'],applications:[]}
 export const enroll = z.strictObject({code:z.uuid(), name:label, os:label, agentVersion:label})
@@ -25,7 +33,7 @@ export const event = z.discriminatedUnion('category', [
     firewall:z.enum(['active','inactive','unavailable']), services:z.array(service).max(32),
   })}),
   z.strictObject({...base, category:z.literal('processes'), data:z.array(z.strictObject({
-    name:label,pid:count,executable:label.nullable(),state:label,cpu:z.number().min(0).max(100000),memory:percent,service:z.enum(['active','inactive','unavailable'])
+    name:label,pid:count,executable:label.nullable(),state:label,cpu:z.number().min(0).max(100000),memory:percent,service:z.enum(['active','inactive','unavailable']),activeSeconds:count.optional()
   })).max(100)}),
   z.strictObject({...base, category:z.literal('packages'), data:z.strictObject({
     items:z.array(z.strictObject({name:label,version:label})).max(250),
@@ -33,7 +41,19 @@ export const event = z.discriminatedUnion('category', [
   }).refine(data=>data.part<=data.parts)}),
   z.strictObject({...base, category:z.literal('security'), data:z.strictObject({
     signal:z.enum(signalNames), count, subject:label.optional()
-  })})
+  })}),
+  z.strictObject({...base, category:z.literal('keyboard_activity'), data:z.strictObject({
+    keystrokes:count, typingFrequency:z.number().min(0).max(10000),
+    mouseClicks:count.optional(), mouseMoves:count.optional(),
+    activeSeconds:count, idleSeconds:count, windowSeconds:count,
+    sessionType:z.enum(['wayland','x11','tty','unknown']).optional(),
+  })}),
+  z.strictObject({...base, category:z.literal('application_audit'), data:z.array(z.strictObject({
+    application:z.enum(['firefox','chrome','chromium','kitty','konsole','bash','zsh']),
+    kind:z.enum(['command','session','domain']),
+    summary:label,
+    durationSeconds:count.optional(),
+  })).min(1).max(50)})
 ])
 export const topicFor = (signal: typeof signalNames[number]) =>
   signal === 'security_updates' ? 'packages' : signal === 'suspend_resume' ? 'system' : 'security'

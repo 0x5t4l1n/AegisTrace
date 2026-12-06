@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from aegistrace import collectors
-from aegistrace.agent import LIMIT, Buffer, envelope, validate_policy, validate_url
+from kernvigil import collectors
+from kernvigil.agent import LIMIT, Buffer, envelope, validate_policy, validate_url, within_schedule
 
 
 class AgentTest(unittest.TestCase):
@@ -109,3 +109,80 @@ class AgentTest(unittest.TestCase):
             names = {item["signal"] for item in signals}
             self.assertIn("integrity_change", names)
             self.assertIn("authentication_failures", names)
+
+    def test_keyboard_activity_monitor_is_aggregate_only(self):
+        monitor = collectors.KeyboardActivityMonitor()
+        monitor.record_press(100.1)
+        monitor.record_press(100.4)
+        monitor.record_press(102.2)
+        monitor.record_mouse(click=True, timestamp=103.0)
+        monitor.record_mouse(click=False, timestamp=103.5)
+        snap = monitor.snapshot(window_seconds=60)
+        self.assertEqual(snap["keystrokes"], 3)
+        self.assertEqual(snap["mouseClicks"], 1)
+        self.assertEqual(snap["mouseMoves"], 1)
+        self.assertEqual(snap["activeSeconds"], 3)
+        self.assertEqual(snap["idleSeconds"], 57)
+        self.assertEqual(snap["typingFrequency"], 3.0)
+        self.assertEqual(set(snap), {"keystrokes", "typingFrequency", "mouseClicks", "mouseMoves", "activeSeconds", "idleSeconds", "windowSeconds", "sessionType"})
+
+    def test_policy_accepts_keyboard_activity_category(self):
+        policy = dict(
+            heartbeat=60, system=60, processes=300, packages=86400, keyboard=120,
+            enabled=["system", "keyboard_activity"], applications=[],
+            excludedApplications=["keepassxc"], schedule={"startHour": 9, "endHour": 18},
+        )
+        self.assertEqual(validate_policy(policy), policy)
+        self.assertTrue(within_schedule(policy["schedule"], hour=10))
+        self.assertFalse(within_schedule(policy["schedule"], hour=20))
+        self.assertTrue(within_schedule({"startHour": 22, "endHour": 6}, hour=23))
+        self.assertFalse(within_schedule({"startHour": 22, "endHour": 6}, hour=12))
+
+    def test_processes_excludes_protected_applications(self):
+        class FakeProcess:
+            def __init__(self, pid, name):
+                self.info = {"name": name, "pid": pid, "create_time": 100.0, "exe": "/usr/bin/" + name, "status": "running"}
+
+            def cpu_percent(self):
+                return 0.5
+
+            def memory_percent(self):
+                return 1.0
+
+        with patch.object(collectors.psutil, "process_iter", return_value=[FakeProcess(1, "keepassxc"), FakeProcess(2, "code")]), \
+                patch.object(collectors, "command", return_value=None):
+            items = collectors.processes(["*"], excluded=["keepassxc"])
+        self.assertEqual([item["name"] for item in items], ["code"])
+
+    def test_sanitize_audit_text_redacts_secrets_and_drops_private_comms(self):
+        self.assertEqual(collectors.sanitize_audit_text("git status"), "git status")
+        self.assertEqual(
+            collectors.sanitize_audit_text("curl https://docs.example.com/api?token=secret123#frag"),
+            "curl https://docs.example.com/api",
+        )
+        self.assertIsNone(collectors.sanitize_audit_text("API_TOKEN=supersecret123 ./deploy.sh"))
+        self.assertIsNone(collectors.sanitize_audit_text("echo my_password_is_123"))
+        self.assertIsNone(collectors.sanitize_audit_text("open https://mail.example.com"))
+        self.assertIsNone(collectors.sanitize_audit_text("open https://login.example.com/oauth"))
+
+    def test_application_audit_collects_approved_sessions_and_sanitized_history(self):
+        class FakeProc:
+            def __init__(self, name):
+                self.info = {"name": name, "create_time": 100.0}
+
+        with tempfile.TemporaryDirectory() as home:
+            hist = Path(home) / ".bash_history"
+            hist.write_text("ls -la\n")
+            offsets = {}
+            with patch.object(collectors.Path, "home", return_value=Path(home)), \
+                    patch.object(collectors.psutil, "process_iter", return_value=[FakeProc("firefox"), FakeProc("bash")]):
+                first = collectors.application_audit(offsets, excluded=["firefox"])
+            self.assertEqual([r["application"] for r in first], ["bash"])
+            with hist.open("a") as fh:
+                fh.write("git diff\nPASSWORD=secret ./auth.sh\n")
+            with patch.object(collectors.Path, "home", return_value=Path(home)), \
+                    patch.object(collectors.psutil, "process_iter", return_value=[FakeProc("bash")]):
+                second = collectors.application_audit(offsets)
+            summaries = [r["summary"] for r in second]
+            self.assertIn("git diff", summaries)
+            self.assertFalse(any("secret" in s for s in summaries))
