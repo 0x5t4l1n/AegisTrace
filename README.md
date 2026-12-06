@@ -2,6 +2,8 @@
 
 **Vigilance at the Core.**
 
+![KernVigil — Vigilance at the Core](docs/assets/kernvigil-banner.jpg)
+
 [![CI](https://github.com/0x5t4l1n/KernVigil/actions/workflows/ci.yml/badge.svg)](https://github.com/0x5t4l1n/KernVigil/actions/workflows/ci.yml)
 [![Admin Container](https://github.com/0x5t4l1n/KernVigil/actions/workflows/admin-image.yml/badge.svg)](https://github.com/0x5t4l1n/KernVigil/actions/workflows/admin-image.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
