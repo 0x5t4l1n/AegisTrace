@@ -4,6 +4,7 @@ on:
     tags: ['v*']
 permissions:
   contents: write
+  id-token: write
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -13,7 +14,55 @@ jobs:
         with:
           python-version: '3.12'
       - run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
-      - run: pip install build && python -m build && sh packaging/build-deb.sh
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes dist/*
+      - run: pip install build twine && python -m build && twine check dist/*.whl dist/*.tar.gz
+      - run: sh packaging/build-deb.sh
+      - name: Build Fedora RPM
+        run: |
+          docker run --rm -v "$PWD:/src:Z" -w /src fedora:41 bash -c '
+            dnf install -y rpm-build python3-devel python3-pip pyproject-rpm-macros systemd-rpm-macros &&
+            sh packaging/stage.sh &&
+            rpmbuild --define "_topdir /tmp/rpmbuild" --define "_sourcedir $PWD/build/rpm-sources" -ba packaging/kernvigil.spec &&
+            cp /tmp/rpmbuild/RPMS/noarch/*.rpm dist/
+          '
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: dist/kernvigil-sbom.cdx.json
+      - name: Generate SHA256SUMS
+        run: (cd dist && sha256sum *.whl *.tar.gz *.deb *.rpm *.cdx.json > SHA256SUMS)
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist
+          path: dist/*
+      - name: Publish GitHub Release
+        run: |
+          PRERELEASE_FLAG=""
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag $PRERELEASE_FLAG --generate-notes dist/*
         env:
           GH_TOKEN: ${{ github.token }}
+
+  pypi-publish:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/p/kernvigil
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-dist
+          path: dist
+      - name: Publish to PyPI via Trusted Publishing (OIDC)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist

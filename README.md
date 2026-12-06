@@ -6,6 +6,8 @@
 [![Admin Container](https://github.com/0x5t4l1n/KernVigil/actions/workflows/admin-image.yml/badge.svg)](https://github.com/0x5t4l1n/KernVigil/actions/workflows/admin-image.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/0x5t4l1n/KernVigil?include_prereleases)](https://github.com/0x5t4l1n/KernVigil/releases)
+[![PyPI](https://img.shields.io/pypi/v/kernvigil)](https://pypi.org/project/kernvigil/1.0.0rc2/)
+[![Python](https://img.shields.io/pypi/pyversions/kernvigil)](https://pypi.org/project/kernvigil/)
 [![GHCR](https://img.shields.io/badge/GHCR-ghcr.io%2F0x5t4l1n%2Fkernvigil-blue)](https://github.com/0x5t4l1n/KernVigil/pkgs/container/kernvigil)
 [![Platform](https://img.shields.io/badge/Linux-Fedora%20%7C%20Debian%20%7C%20Ubuntu%20%7C%20Arch-informational)](docs/INSTALLATION.md)
 
@@ -119,7 +121,8 @@ python3 config/render-deployment.py --wizard
 Download the one-step installer (`kernvigil-install.sh`) directly from **Setup** or **Endpoints** in the Admin panel, or install manually (see [docs/INSTALLATION.md](docs/INSTALLATION.md)):
 
 ```sh
-pip install kernvigil
+pip install kernvigil==1.0.0rc2
+kernvigil --version
 kernvigil enroll --url https://<your-worker-domain>
 kernvigil configure --enable system
 kernvigil run
