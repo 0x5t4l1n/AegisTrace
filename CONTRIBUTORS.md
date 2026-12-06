@@ -42,7 +42,7 @@ Thank you to everyone who has contributed to this project! 🎉
 
 **Stalin-143** ([@Stalin-143](https://github.com/Stalin-143))
 - Project creator and maintainer
-- Core keylogger functionality
+- Core AegisTrace functionality
 - Web server implementation
 - Documentation and security guidelines
 

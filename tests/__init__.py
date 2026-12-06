@@ -1,1 +1,1 @@
-# Test package for keylogger-educational
+# Test package for AegisTrace-educational

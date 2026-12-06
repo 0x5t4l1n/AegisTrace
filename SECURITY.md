@@ -27,3 +27,7 @@ Please include:
 - Affected versions/components
 
 We appreciate responsible disclosure and will work to validate and address legitimate security issues promptly.
+
+## Deployment boundaries
+
+AegisTrace Admin is intended for local operation at `127.0.0.1:8080`. Treat its state directory as credential storage. Use a separate Access service identity for each operator workstation when individual audit attribution is required. The Worker validates Access assertions and uses independent revocable device credentials. Production validation should use an isolated Cloudflare test deployment before release.

@@ -1,0 +1,51 @@
+name = "aegistrace-dev"
+main = "worker/index.ts"
+compatibility_date = "2025-11-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+APP_ENV = "development"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aegistrace-dev"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[env.production]
+name = "aegistrace"
+workers_dev = false
+preview_urls = false
+
+[env.production.vars]
+APP_ENV = "production"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "aegistrace"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[env.production.triggers]
+crons = ["*/15 * * * *"]
+
+[env.test]
+name = "aegistrace-test"
+workers_dev = false
+preview_urls = false
+
+[env.test.vars]
+APP_ENV = "production"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "aegistrace-test"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[env.test.triggers]
+crons = ["*/15 * * * *"]

@@ -1,0 +1,13 @@
+services:
+  admin:
+    build: .
+    image: ghcr.io/0x5t4l1n/aegistrace:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - admin-state:/state
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+volumes:
+  admin-state:

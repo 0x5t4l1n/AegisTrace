@@ -1,32 +1,17 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+## 1.0.0-rc.1
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- Added configurable `AEGIS_ADMIN_PORT` and `localhost`/`127.0.0.1` Host/Origin validation in `admin/server.mjs` while preserving DNS rebinding and CSRF protections.
+- Added process handle caching (`_PROCESS_CACHE`) for accurate multi-cycle process CPU% and PID-reuse cleanup, plus `0.1s` first-sample system CPU measurement.
+- Added per-event fallback in `agent.py` when a batch receives HTTP `400`/`413`/`415`, and bounded D1 retention deletes (`LIMIT 5000`) in `worker/index.ts`.
+- Added endpoint filtering, security alert filtering, and aggregate JSON report export to the local dashboard.
+- Isolated Playwright E2E runner with dynamic port allocation and per-run D1 state, and expanded Python and TypeScript security/contract tests.
+- Added `docs/THREAT_MODEL.md`.
 
-## [1.0.0] - 2026-02-04
+## 0.1.0
 
-### Added
-- Initial release of the Keylogger project
-- Main keylogger script (`src/keylogger.py`) with keystroke logging capabilities
-- Web server (`src/server.py`) for viewing logs through a secure interface
-- Configuration management via JSON config files and environment variables
-- Command-line interface with flexible argument parsing
-- Batch processing to reduce network overhead
-- Basic authentication for the web interface
-- Setup script (`setup.sh`) for easy installation
-- Comprehensive documentation including README, SECURITY, and DISCLAIMER files
-- GitHub Actions workflows for CI/CD and releases
-
-### Security
-- Password-protected web interface
-- Environment variable support for sensitive credentials
-- Security policy documentation (SECURITY.md)
-
-## [Unreleased]
-
-### Planned
-- Enhanced encryption for log transmission
-- Multi-platform support improvements
-- Additional authentication methods
+- Introduced the Cloudflare Worker API, D1 storage, and endpoint administration dashboard.
+- Replaced legacy input collection and log serving with consent-based Linux system telemetry and a local keyboard test workspace.
+- Moved administration to a local, loopback-only application and removed Worker asset hosting.
+- Added guided configuration, container packaging, cached distro update reporting, event search, aggregate exports, and rule thresholds.

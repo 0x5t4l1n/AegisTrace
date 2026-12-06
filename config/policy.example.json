@@ -1,0 +1,8 @@
+{
+  "heartbeat": 60,
+  "system": 60,
+  "processes": 300,
+  "packages": 86400,
+  "enabled": ["system", "processes"],
+  "applications": ["firefox", "teams"]
+}

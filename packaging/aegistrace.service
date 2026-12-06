@@ -1,0 +1,27 @@
+[Unit]
+Description=AegisTrace endpoint telemetry
+After=network-online.target
+
+[Service]
+Type=simple
+User=aegistrace
+Group=aegistrace
+StateDirectory=aegistrace
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/aegistrace run
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

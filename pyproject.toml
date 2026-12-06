@@ -1,50 +1,31 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "keylogger-educational"
-version = "1.0.0"
-description = "Educational keylogger project for cybersecurity learning"
+name = "aegistrace"
+version = "1.0.0rc1"
+description = "Linux endpoint telemetry agent for AegisTrace"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.7"
-authors = [
-    {name = "Stalin-143"}
-]
-keywords = ["keylogger", "educational", "cybersecurity", "security"]
-classifiers = [
-    "Development Status :: 4 - Beta",
-    "Intended Audience :: Education",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.7",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Topic :: Education",
-    "Topic :: Security",
-]
-dependencies = [
-    "pynput>=1.7.6",
-    "Flask>=2.2.5",
-    "requests>=2.32.4",
-    "python-dotenv>=1.0.0",
-]
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+authors = [{name = "Stalin-143"}]
+dependencies = ["psutil>=6,<9"]
 
 [project.urls]
-Homepage = "https://github.com/Stalin-143/Keylogger"
-Repository = "https://github.com/Stalin-143/Keylogger"
-Issues = "https://github.com/Stalin-143/Keylogger/issues"
+Repository = "https://github.com/0x5t4l1n/AegisTrace"
+Issues = "https://github.com/0x5t4l1n/AegisTrace/issues"
 
 [project.scripts]
-keylogger = "src.keylogger:main"
-keylogger-server = "src.server:main"
+aegistrace = "aegistrace.__main__:main"
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["src*", "config*"]
+[tool.setuptools]
+packages = ["aegistrace", "aegistrace.collectors"]
+package-dir = {aegistrace = "agents/linux/aegistrace", "aegistrace.collectors" = "collectors"}
 
-[tool.setuptools.package-data]
-"*" = ["*.json", "*.example"]
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
