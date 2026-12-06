@@ -2,6 +2,8 @@
 
 **Vigilance at the Core.**
 
+![KernVigil — Vigilance at the Core](assets/kernvigil-banner.jpg)
+
 KernVigil is an open-source endpoint monitoring, enterprise security auditing, and system observability framework built on a **Linux systemd agent**, a **Cloudflare Worker + D1 backend**, and a **local-only Administration Console**.
 
 ## Quick Navigation
