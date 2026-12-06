@@ -2,7 +2,15 @@
 
 Use a systemd-based release with Python 3.12 or later and psutil. Ubuntu 24.04+, a current Fedora or Arch release, or Debian with Python 3.12+ can run the agent. Older distributions may need a separately installed interpreter and the Python installation method.
 
-Build a wheel with `python3 -m build`. Build a DEB with `sh packaging/build-deb.sh` after building the wheel. Install it with `sudo apt install ./dist/kernvigil_1.0.0~rc2_all.deb`. For Fedora, build the RPM from `dist/kernvigil-1.0.0rc2.tar.gz` (`rpmbuild -bb packaging/kernvigil.spec`) and install it with `sudo dnf install ./kernvigil-1.0.0~rc2-1.*.noarch.rpm`. For Arch, use `packaging/PKGBUILD` with `makepkg -si`. For Python-only use, install the wheel (`pip install kernvigil-1.0.0rc2-py3-none-any.whl`) in a dedicated virtual environment.
+Install directly from PyPI ([kernvigil on PyPI](https://pypi.org/project/kernvigil/1.0.0rc2/)) in a dedicated virtual environment:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install kernvigil==1.0.0rc2
+.venv/bin/kernvigil --version
+```
+
+Or build from source: build a wheel with `python3 -m build`. Build a DEB with `sh packaging/build-deb.sh` after building the wheel. Install it with `sudo apt install ./dist/kernvigil_1.0.0~rc2_all.deb`. For Fedora, build the RPM from `dist/kernvigil-1.0.0rc2.tar.gz` (`rpmbuild -bb packaging/kernvigil.spec`) and install it with `sudo dnf install ./kernvigil-1.0.0~rc2-1.*.noarch.rpm`. For Arch, use `packaging/PKGBUILD` with `makepkg -si`. For Python-only use, install the wheel (`pip install kernvigil-1.0.0rc2-py3-none-any.whl`) in a dedicated virtual environment.
 
 ### Verification Status
 - **Verified**: Python wheel/sdist, DEB, RPM, and Arch package builds (CI), plus unprivileged Fedora CLI enrollment, telemetry, `inspect`, and `keyboard_activity` (`input` group).
