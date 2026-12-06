@@ -51,7 +51,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def request(origin, route, payload=None, token=None):
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": f"AegisTrace-Agent/{VERSION}"}
     body = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
